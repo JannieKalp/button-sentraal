@@ -29,6 +29,15 @@
       "https://navi-brain.clarityframework01.workers.dev",
 
 
+    /* ACCESS MANAGER DEVELOPMENT CONTRACT (not yet deployed) */
+
+    accessEndpoint:
+      "https://navi-access-manager.clarityframework01.workers.dev/access/start",
+
+    accessSessionKey:
+      "navi_access_session",
+
+
     /* -------------------------------------------------------
        NA'VI SIZE
        ------------------------------------------------------- */
@@ -237,6 +246,9 @@
      These are the only Course destinations Na'Vi may make
      clickable.
 
+     Module aliases intentionally resolve to the first verified
+     lesson for that module because no separate module URL exists.
+
      The Brain returns target references.
 
      This frontend resolves those references locally.
@@ -271,7 +283,7 @@
     "Module 7 — Lead Your Journey":
       "https://www.godigicraft.com/school/course/self-control-framework-for-digital-program-navigation/lecture/9976310",
 
-    "Module 8 — Long-term Control":
+    "Module 8 — Sustain Your Momentum":
       "https://www.godigicraft.com/school/course/self-control-framework-for-digital-program-navigation/lecture/9986010",
 
     "Maintaining Momentum":
@@ -540,13 +552,26 @@
       "Module 7 — Lead Your Journey",
 
     "Module 8":
-      "Module 8 — Long-term Control",
+      "Module 8 — Sustain Your Momentum",
 
     "Long-Term Control":
-      "Module 8 — Long-term Control",
+      "Long-term Control",
 
     "Long-term Control":
-      "Module 8 — Long-term Control"
+      "Long-term Control",
+
+    /* Explicit lesson-navigation phrases */
+    "Module 8 Lesson 1":
+      "Long-term Control",
+
+    "Module 8, Lesson 1":
+      "Long-term Control",
+
+    "Lesson 1 — Long-term Control":
+      "Long-term Control",
+
+    "Module 7 — Leading Your Journey":
+      "Leading Your Journey"
 
   };
 
@@ -575,17 +600,48 @@
     }
 
 
+    const exactAlias =
+      NAVIGATION_ALIASES[normalized];
+
+    const lowerNormalized =
+      normalized.toLocaleLowerCase();
+
+    const caseInsensitiveAliasKey =
+      Object.keys(NAVIGATION_ALIASES).find(
+        function (key) {
+          return key.toLocaleLowerCase() === lowerNormalized;
+        }
+      );
+
     const canonical =
-      NAVIGATION_ALIASES[
-        normalized
-      ] ||
+      exactAlias ||
+      (
+        caseInsensitiveAliasKey
+          ? NAVIGATION_ALIASES[caseInsensitiveAliasKey]
+          : null
+      ) ||
       normalized;
 
 
+    const exactUrl =
+      NAVIGATION_TARGETS[canonical];
+
+    const caseInsensitiveTargetKey =
+      exactUrl
+        ? null
+        : Object.keys(NAVIGATION_TARGETS).find(
+            function (key) {
+              return key.toLocaleLowerCase() === canonical.toLocaleLowerCase();
+            }
+          );
+
     const url =
-      NAVIGATION_TARGETS[
-        canonical
-      ];
+      exactUrl ||
+      (
+        caseInsensitiveTargetKey
+          ? NAVIGATION_TARGETS[caseInsensitiveTargetKey]
+          : null
+      );
 
 
     if (!url) {
@@ -1641,6 +1697,114 @@
 
 
   /* =========================================================
+     ACCESS IDENTIFICATION GATE — DEVELOPMENT BUILD
+     ========================================================= */
+
+  const ACCESS_SESSION_KEY = CONFIG.accessSessionKey;
+  let accessSession = null;
+
+  try {
+    accessSession = JSON.parse(sessionStorage.getItem(ACCESS_SESSION_KEY) || "null");
+  } catch (_) {
+    accessSession = null;
+  }
+
+  const accessGate = document.createElement("div");
+  Object.assign(accessGate.style, {
+    margin: "0 0 18px 52px", padding: "14px", background: "#ffffff",
+    border: "1px solid #e5eae3", borderRadius: "15px",
+    boxShadow: "0 2px 7px rgba(0,0,0,0.04)", boxSizing: "border-box"
+  });
+
+  const accessHeading = document.createElement("strong");
+  accessHeading.textContent = "Before we begin";
+  accessHeading.style.cssText = "display:block;color:#245c3a;font-size:14px;margin-bottom:6px";
+
+  const accessIntro = document.createElement("div");
+  accessIntro.textContent = "Please enter your name and the email address you used to access the CONTROL Framework. Na’Vi will check whether your companion access is active.";
+  accessIntro.style.cssText = "font-size:13px;line-height:1.5;color:#303530;margin-bottom:12px";
+
+  const accessForm = document.createElement("form");
+  accessForm.style.cssText = "display:flex;flex-direction:column;gap:9px";
+
+  function makeAccessField(placeholder, type, autocomplete) {
+    const field = document.createElement("input");
+    field.type = type;
+    field.placeholder = placeholder;
+    field.autocomplete = autocomplete;
+    field.required = true;
+    field.style.cssText = "box-sizing:border-box;width:100%;height:42px;border:1px solid #d8dfd6;border-radius:10px;padding:0 11px;font-size:13px;color:#303530";
+    return field;
+  }
+
+  const accessFirstName = makeAccessField("First name", "text", "given-name");
+  const accessSurname = makeAccessField("Surname", "text", "family-name");
+  const accessEmail = makeAccessField("Email address", "email", "email");
+
+  const accessSubmit = document.createElement("button");
+  accessSubmit.type = "submit";
+  accessSubmit.textContent = "Continue with Na’Vi";
+  accessSubmit.style.cssText = "border:0;border-radius:10px;background:#176b3a;color:#fff;padding:11px 14px;font-size:13px;font-weight:600;cursor:pointer";
+
+  const accessStatus = document.createElement("div");
+  accessStatus.setAttribute("role", "status");
+  accessStatus.style.cssText = "font-size:12px;line-height:1.45;color:#555;margin-top:8px";
+
+  accessForm.append(accessFirstName, accessSurname, accessEmail, accessSubmit);
+  accessGate.append(accessHeading, accessIntro, accessForm, accessStatus);
+  body.appendChild(accessGate);
+
+  function setAccessUnlocked(unlocked) {
+    quickActions.style.display = unlocked ? "flex" : "none";
+    quickIntro.style.display = unlocked ? "block" : "none";
+    inputArea.style.display = unlocked ? "flex" : "none";
+    accessGate.style.display = unlocked ? "none" : "block";
+  }
+
+  function validStoredAccess() {
+    return !!(accessSession && accessSession.token && accessSession.expiresAt &&
+      Date.now() < Number(accessSession.expiresAt));
+  }
+
+  accessForm.addEventListener("submit", async function(event) {
+    event.preventDefault();
+    const firstName = accessFirstName.value.trim();
+    const surname = accessSurname.value.trim();
+    const email = accessEmail.value.trim().toLowerCase();
+    if (!firstName || !surname || !email) return;
+
+    accessSubmit.disabled = true;
+    accessSubmit.textContent = "Checking access...";
+    accessStatus.textContent = "";
+
+    try {
+      const response = await fetch(CONFIG.accessEndpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ firstName, surname, email, page, context })
+      });
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok || !result.authorized || !result.token || !result.expiresAt) {
+        accessStatus.textContent = result.message || "We couldn't confirm active Na’Vi access for this email. Please check your details or contact course support.";
+        return;
+      }
+
+      accessSession = { token: result.token, expiresAt: result.expiresAt, learner: { firstName, surname, email } };
+      sessionStorage.setItem(ACCESS_SESSION_KEY, JSON.stringify(accessSession));
+      setAccessUnlocked(true);
+      accessStatus.textContent = "";
+      addNaviMessage("Welcome, " + firstName + "! Your access is confirmed. I'm ready to help you through your CONTROL journey.", []);
+    } catch (error) {
+      accessStatus.textContent = "Na’Vi couldn't reach the Access Manager. Please try again shortly.";
+      console.error("Na’Vi access check error:", error);
+    } finally {
+      accessSubmit.disabled = false;
+      accessSubmit.textContent = "Continue with Na’Vi";
+    }
+  });
+
+  /* =========================================================
      QUICK ACTION INTRODUCTION
      ========================================================= */
 
@@ -1824,6 +1988,9 @@
   body.appendChild(
     quickActions
   );
+
+  quickActions.style.display = "none";
+  quickIntro.style.display = "none";
 
 
   /* =========================================================
@@ -2082,6 +2249,8 @@
   chat.appendChild(
     inputArea
   );
+
+  inputArea.style.display = "none";
 
 
   chat.appendChild(
@@ -3247,6 +3416,14 @@
       return;
     }
 
+    if (!validStoredAccess()) {
+      accessSession = null;
+      sessionStorage.removeItem(ACCESS_SESSION_KEY);
+      setAccessUnlocked(false);
+      accessStatus.textContent = "Your Na’Vi session has expired. Please identify yourself again.";
+      return;
+    }
+
 
     /*
        Show the learner's message immediately.
@@ -3300,7 +3477,10 @@
               {
 
                 "Content-Type":
-                  "application/json"
+                  "application/json",
+
+                "Authorization":
+                  "Bearer " + (accessSession && accessSession.token || "")
 
               },
 
@@ -3450,6 +3630,19 @@
 
     }
   );
+
+
+  /* =========================================================
+     INITIAL ACCESS STATE
+     ========================================================= */
+
+  if (validStoredAccess()) {
+    setAccessUnlocked(true);
+  } else {
+    accessSession = null;
+    sessionStorage.removeItem(ACCESS_SESSION_KEY);
+    setAccessUnlocked(false);
+  }
 
 
   /* =========================================================
